@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.pyo
+
+api_log.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+.claude/
+.venv/
+venv/
+.env

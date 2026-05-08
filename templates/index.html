@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Test Page - API Playground</title>
+    <style>
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            margin: 0;
+            padding: 24px;
+            background: #f5f5f7;
+            color: #222;
+        }
+        h1 { margin-top: 0; }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 16px;
+        }
+        .card {
+            background: #fff;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 16px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+        }
+        .card h2 { margin: 0 0 8px 0; font-size: 1.05em; }
+        .method {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.75em;
+            font-weight: bold;
+            color: #fff;
+            margin-right: 6px;
+        }
+        .GET { background: #2a7ae2; }
+        .POST { background: #28a745; }
+        button {
+            background: #222;
+            color: #fff;
+            border: 0;
+            padding: 8px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9em;
+        }
+        button:hover { background: #444; }
+        input, textarea {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 6px 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-family: Consolas, "Courier New", monospace;
+            font-size: 0.9em;
+            margin-bottom: 8px;
+        }
+        textarea { min-height: 70px; resize: vertical; }
+        pre {
+            background: #1e1e1e;
+            color: #e6e6e6;
+            padding: 10px;
+            border-radius: 6px;
+            font-size: 0.85em;
+            max-height: 240px;
+            overflow: auto;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .row { display: flex; gap: 8px; }
+        .row > * { flex: 1; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85em;
+        }
+        th, td {
+            border-bottom: 1px solid #eee;
+            padding: 6px 8px;
+            text-align: left;
+            vertical-align: top;
+        }
+        th { background: #fafafa; }
+        td.body { font-family: Consolas, monospace; max-width: 320px; word-break: break-word; }
+    </style>
+</head>
+<body>
+    <h1>API Playground</h1>
+    <p>Click the buttons to call the endpoints. Every call is logged to SQLite.</p>
+
+    <div class="grid">
+        <div class="card">
+            <h2><span class="method POST">POST</span>/api/post</h2>
+            <textarea id="post-body">{"message": "any json works"}</textarea>
+            <button onclick="callPost()">Send post</button>
+            <pre id="post-result">(no response yet)</pre>
+        </div>
+
+        <div class="card">
+            <h2><span class="method POST">POST</span>/api/echo</h2>
+            <textarea id="echo-body">{"hello": "world"}</textarea>
+            <button onclick="callEcho()">Send echo</button>
+            <pre id="echo-result">(no response yet)</pre>
+        </div>
+
+        <div class="card">
+            <h2><span class="method GET">GET</span>/api/last</h2>
+            <button onclick="callLast()">Get last request</button>
+            <pre id="last-result">(no response yet)</pre>
+        </div>
+
+        <div class="card">
+            <h2><span class="method GET">GET</span>/api/all</h2>
+            <button onclick="callAll()">Get full database</button>
+            <pre id="all-result">(no response yet)</pre>
+        </div>
+    </div>
+
+    <h2 style="margin-top: 28px;">Recent calls</h2>
+    <div class="card">
+        <table id="logs-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Time (UTC)</th>
+                    <th>Method</th>
+                    <th>Path</th>
+                    <th>Status</th>
+                    <th>Duration (ms)</th>
+                    <th>Remote</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <script>
+        function pretty(value) {
+            try { return JSON.stringify(value, null, 2); }
+            catch (e) { return String(value); }
+        }
+
+        async function callJson(method, url, body, targetId) {
+            const opts = { method: method, headers: {} };
+            if (body !== undefined) {
+                opts.headers["Content-Type"] = "application/json";
+                opts.body = typeof body === "string" ? body : JSON.stringify(body);
+            }
+            try {
+                const res = await fetch(url, opts);
+                const text = await res.text();
+                let parsed;
+                try { parsed = JSON.parse(text); } catch (e) { parsed = text; }
+                document.getElementById(targetId).textContent =
+                    "HTTP " + res.status + "\n" + pretty(parsed);
+                return parsed;
+            } catch (err) {
+                document.getElementById(targetId).textContent = "Error: " + err.message;
+                return null;
+            }
+        }
+
+        function readJsonField(id, resultId) {
+            const raw = document.getElementById(id).value;
+            try { return JSON.parse(raw); }
+            catch (e) {
+                document.getElementById(resultId).textContent =
+                    "Invalid JSON in body: " + e.message;
+                return undefined;
+            }
+        }
+
+        async function callPost() {
+            const body = readJsonField("post-body", "post-result");
+            if (body === undefined) return;
+            await callJson("POST", "/api/post", body, "post-result");
+            renderTable();
+        }
+
+        async function callEcho() {
+            const body = readJsonField("echo-body", "echo-result");
+            if (body === undefined) return;
+            await callJson("POST", "/api/echo", body, "echo-result");
+            renderTable();
+        }
+
+        async function callLast() {
+            await callJson("GET", "/api/last", undefined, "last-result");
+            renderTable();
+        }
+
+        async function callAll() {
+            await callJson("GET", "/api/all", undefined, "all-result");
+            renderTable();
+        }
+
+        async function renderTable() {
+            const res = await fetch("/api/all");
+            const data = await res.json();
+            if (!data || !data.logs) return;
+            const tbody = document.querySelector("#logs-table tbody");
+            tbody.innerHTML = "";
+            for (const row of data.logs.slice().reverse()) {
+                const tr = document.createElement("tr");
+                tr.innerHTML =
+                    "<td>" + row.id + "</td>" +
+                    "<td>" + escapeHtml(row.timestamp || "") + "</td>" +
+                    "<td>" + escapeHtml(row.method || "") + "</td>" +
+                    "<td>" + escapeHtml(row.path || "") + "</td>" +
+                    "<td>" + row.response_status + "</td>" +
+                    "<td>" + (row.duration_ms == null ? "" : Number(row.duration_ms).toFixed(1)) + "</td>" +
+                    "<td>" + escapeHtml(row.remote_addr || "") + "</td>";
+                tbody.appendChild(tr);
+            }
+        }
+
+        function escapeHtml(s) {
+            return String(s)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#39;");
+        }
+
+        window.addEventListener("DOMContentLoaded", renderTable);
+    </script>
+</body>
+</html>
